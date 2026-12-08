@@ -76,6 +76,11 @@ function App() {
     setCaptureStatus('starting')
     setCaptureMessage('Starting audio capture')
 
+    await chrome.runtime.sendMessage({
+      type: 'CAPTURE_STOP',
+      tabId: tab.id,
+    } satisfies CaptureMessage).catch(() => undefined)
+
     await new Promise<void>((resolve, reject) => {
       chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id! }, (streamId) => {
         const error = chrome.runtime.lastError
