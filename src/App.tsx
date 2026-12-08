@@ -20,6 +20,7 @@ function App() {
 
   const sendPitch = async (nextSemitones: number, enabled: boolean) => {
     await chrome.storage.local.set({ pitch: { semitones: nextSemitones, enabled } })
+    if (captureStatus !== 'capturing') return
     await chrome.runtime.sendMessage({
       type: 'PITCH_SET',
       semitones: nextSemitones,
@@ -48,7 +49,6 @@ function App() {
         const savedEnabled = pitch.enabled ?? true
         setSemitones(savedSemitones)
         setPitchEnabled(savedEnabled)
-        void sendPitch(savedSemitones, savedEnabled)
       }
     })
 
@@ -74,27 +74,43 @@ function App() {
     }
 
     setCaptureStatus('starting')
-    setCaptureMessage('Starting audio capture')
+    setCaptureMessage('Stopping previous capture')
 
     await chrome.runtime.sendMessage({
       type: 'CAPTURE_STOP',
       tabId: tab.id,
     } satisfies CaptureMessage).catch(() => undefined)
 
-    await new Promise<void>((resolve, reject) => {
-      chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id! }, (streamId) => {
-        const error = chrome.runtime.lastError
-        if (error || !streamId) {
-          reject(new Error(error?.message || 'Unable to obtain a tab audio stream.'))
-          return
-        }
+    setCaptureMessage('Starting audio capture')
 
-        void chrome.runtime.sendMessage({
-          type: 'CAPTURE_START',
-          tabId: tab.id!,
-          streamId,
-        } satisfies CaptureMessage).then(() => resolve(), reject)
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 500))
+
+    const requestStreamId = async (attempt: number): Promise<string> => {
+      return new Promise<string>((resolve, reject) => {
+        chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id! }, (streamId) => {
+          const error = chrome.runtime.lastError
+          if (error || !streamId) {
+            const message = error?.message || 'Unable to obtain a tab audio stream.'
+            if (attempt < 8 && message.toLowerCase().includes('active stream')) {
+              window.setTimeout(() => {
+                void requestStreamId(attempt + 1).then(resolve, reject)
+              }, 250)
+              return
+            }
+            reject(new Error(message))
+            return
+          }
+          resolve(streamId)
+        })
       })
+    }
+
+    await requestStreamId(1).then(async (streamId) => {
+      await chrome.runtime.sendMessage({
+        type: 'CAPTURE_START',
+        tabId: tab.id!,
+        streamId,
+      } satisfies CaptureMessage)
     }).catch((error: unknown) => {
       setCaptureStatus('error')
       setCaptureMessage(error instanceof Error ? error.message : 'Capture unavailable')
@@ -102,10 +118,21 @@ function App() {
   }
 
   const stopCapture = async () => {
+    setCaptureStatus('starting')
+    setCaptureMessage('Stopping audio capture')
+
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id) {
-      await chrome.runtime.sendMessage({ type: 'CAPTURE_STOP', tabId: tab.id } satisfies CaptureMessage)
+      const stopRequest = chrome.runtime.sendMessage({
+        type: 'CAPTURE_STOP',
+        tabId: tab.id,
+      } satisfies CaptureMessage)
+
+      await stopRequest.catch(() => undefined)
     }
+
+    setCaptureStatus('idle')
+    setCaptureMessage('Capture stopped')
   }
 
   return (
@@ -158,6 +185,7 @@ function App() {
             <input
               type="checkbox"
               checked={pitchEnabled}
+              disabled={captureStatus !== 'capturing'}
               onChange={(event) => {
                 const enabled = event.target.checked
                 setPitchEnabled(enabled)
@@ -166,7 +194,7 @@ function App() {
             />
             <span>{pitchEnabled ? 'On' : 'Off'}</span>
           </label>
-          <button className="reset-button" type="button" onClick={() => {
+          <button className="reset-button" type="button" disabled={captureStatus !== 'capturing'} onClick={() => {
             setSemitones(0)
             void sendPitch(0, pitchEnabled)
           }}>
@@ -175,11 +203,11 @@ function App() {
         </div>
 
         <div className="semitone-controls">
-          <button type="button" aria-label="Decrease pitch" onClick={() => changePitch(-1)}>
+          <button type="button" aria-label="Decrease pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(-1)}>
             <Minus size={18} />
           </button>
           <output>{formatSemitone(semitones)}</output>
-          <button type="button" aria-label="Increase pitch" onClick={() => changePitch(1)}>
+          <button type="button" aria-label="Increase pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(1)}>
             <Plus size={18} />
           </button>
         </div>
@@ -190,6 +218,7 @@ function App() {
           min="-12"
           max="12"
           value={semitones}
+          disabled={captureStatus !== 'capturing'}
           onChange={(event) => {
             const next = clampSemitone(Number(event.target.value))
             setSemitones(next)

@@ -13,10 +13,11 @@ function resolveProcessorUrl() {
      return chrome.runtime.getURL('soundtouch-processor.js')
 }
 
-function enqueueOperation(operation: () => Promise<void>) {
+function enqueueOperation(operation: () => Promise<void>): Promise<void> {
      operationQueue = operationQueue
           .catch(() => undefined)
           .then(operation)
+     return operationQueue
 }
 
 function applyPitch() {
@@ -44,7 +45,7 @@ function sendStatus(status: 'starting' | 'capturing' | 'idle' | 'error', message
 }
 
 async function startCapture(streamId: string) {
-     await cleanupCapture()
+     await releaseStream()
      sendStatus('starting')
 
      try {
@@ -59,11 +60,21 @@ async function startCapture(streamId: string) {
           } as MediaStreamConstraints
 
           stream = await navigator.mediaDevices.getUserMedia(captureConstraints)
-          audioContext = new AudioContext()
-          await SoundTouchNode.register(audioContext, resolveProcessorUrl())
+          stream.getTracks().forEach((track) => {
+               track.addEventListener('ended', () => {
+                    if (stream !== null) {
+                         void stopCapture()
+                    }
+               }, { once: true })
+          })
+
+          if (!audioContext) {
+               audioContext = new AudioContext()
+               await SoundTouchNode.register(audioContext, resolveProcessorUrl())
+          }
 
           source = audioContext.createMediaStreamSource(stream)
-          pitchNode = new SoundTouchNode({ context: audioContext, outputChannelCount: 2 })
+          pitchNode ??= new SoundTouchNode({ context: audioContext, outputChannelCount: 2 })
           pitchNode.connect(audioContext.destination)
           applyPitch()
 
@@ -73,46 +84,57 @@ async function startCapture(streamId: string) {
                status: 'capturing',
           } satisfies CaptureMessage)
      } catch (error) {
-          await cleanupCapture()
+          await releaseStream()
           const message = error instanceof Error ? error.message : 'Unable to capture tab audio.'
           sendStatus('error', message)
      }
 }
 
-async function cleanupCapture() {
+async function releaseStream() {
      source?.disconnect()
      pitchNode?.disconnect()
-     pitchNode = null
      source = null
-     stream?.getTracks().forEach((track) => track.stop())
+
+     const tracks = stream?.getTracks() ?? []
      stream = null
+     tracks.forEach((track) => {
+          if (track.readyState !== 'ended') track.stop()
+     })
 
      if (audioContext) {
-          await audioContext.close()
+          const contextToClose = audioContext
           audioContext = null
+          pitchNode = null
+          semitones = 0
+          pitchEnabled = true
+          await contextToClose.close().catch(() => undefined)
      }
 }
 
 async function stopCapture() {
-     await cleanupCapture()
+     await releaseStream()
      sendStatus('idle')
 }
 
 chrome.runtime.onMessage.addListener((message: CaptureMessage, _sender, sendResponse) => {
      if (message.type === 'PITCH_SET') {
-          setPitch(message.semitones, message.enabled)
+          if (source && stream?.active) {
+               setPitch(message.semitones, message.enabled)
+          }
      }
 
      if (message.type === 'CAPTURE_START') {
           enqueueOperation(() => startCapture(message.streamId))
+          return false
      }
 
      if (message.type === 'CAPTURE_STOP') {
           enqueueOperation(async () => {
                await stopCapture()
                sendResponse({ ok: true })
-          })
+          }).catch(() => sendResponse({ ok: false }))
+          return true
      }
 
-     return true
+     return false
 })
