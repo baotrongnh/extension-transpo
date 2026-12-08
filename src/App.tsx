@@ -1,6 +1,7 @@
-import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
+import { CircleAlert, Code2, MessageCircle, Minus, Plus, RotateCcw, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import './popup.css'
+import contactLinks from './contact-links.json'
 import { clampSemitone, formatSemitone } from './shared/utils/pitch'
 import type { CaptureMessage, CaptureStatus, DetectedKey, KeyAnalysisStatus, KeyCheckpoint } from './shared/types/messages'
 import { transposeKey } from './shared/utils/key'
@@ -16,6 +17,7 @@ function App() {
   const [showCandidates, setShowCandidates] = useState(false)
   const [keyCheckpoint, setKeyCheckpoint] = useState<KeyCheckpoint | null>(null)
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const changePitch = (delta: number) => {
     setSemitones((current) => {
@@ -223,12 +225,18 @@ function App() {
           <div className="brand-copy">
             <div className="brand-name-row">
               <h1>Transpo</h1>
-              <span className="brand-credit">BY NHBT</span>
+              <span className="brand-credit"><span>by</span><strong>NHBT</strong></span>
             </div>
             <p>YOUR MUSIC, YOUR KEY.</p>
           </div>
         </div>
-        <button className="icon-button" type="button" aria-label="Open settings">
+        <button
+          className="icon-button"
+          type="button"
+          aria-label={settingsOpen ? 'Close settings' : 'Open settings'}
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen((open) => !open)}
+        >
           <Settings size={17} />
         </button>
       </header>
@@ -247,121 +255,165 @@ function App() {
         {captureStatus === 'capturing' ? 'Stop capture' : 'Enable YouTube audio'}
       </button>
 
-      <section className="panel key-panel">
-        <div className="section-heading">
-          <span>Original Key</span>
-          <span className="confidence">
-            {keyAnalysisStatus === 'analyzing'
-              ? `Listening ${keyProgress}s`
-              : detectedKey
-                ? `${detectedKey.confidence.level} · ${detectedKey.confidence.score}% · ${keyCheckpoint === 'final' ? 'final' : keyCheckpoint === 'stable' ? 'stable 45s' : 'update 20s'}`
-                : 'Not analyzed'}
-          </span>
-        </div>
-        <div className="key-result">
-          <strong>{detectedKey?.root ?? '--'}</strong>
-          <span>{detectedKey?.mode ? `${detectedKey.mode[0].toUpperCase()}${detectedKey.mode.slice(1)} key` : 'Awaiting audio'}</span>
-        </div>
-        {detectedKey?.detectedKey && detectedKey.candidates.length > 1 && (
-          <button
-            className="show-candidates-button"
-            type="button"
-            onClick={() => setShowCandidates((visible) => !visible)}
-          >
-            {showCandidates ? 'Show less' : 'Show more'}
-          </button>
-        )}
-        {showCandidates && detectedKey?.detectedKey && detectedKey.candidates.length > 0 && (
-          <div className="candidate-list">
-            {detectedKey.candidates.slice(0, 5).map((candidate) => (
-              <div className="candidate-row" key={candidate.key}>
-                <span>{candidate.key}</span>
-                <span>{Math.round(candidate.profileScore * 100)}%</span>
+      {settingsOpen ? (
+        <section className="panel settings-panel">
+          <div className="settings-heading">
+            <h2>Contact</h2>
+            <span>Transpo</span>
+          </div>
+          <div className="contact-links">
+            {[
+              { label: 'GitHub', href: contactLinks.github, Icon: Code2 },
+              { label: 'Facebook', href: contactLinks.facebook, Icon: MessageCircle },
+            ].map(({ label, href, Icon }) => href ? (
+              <a className="contact-link" href={href} key={label} target="_blank" rel="noreferrer">
+                <Icon size={16} />
+                <span>{label}</span>
+                <span className="contact-link-action">Open</span>
+              </a>
+            ) : (
+              <div className="contact-link contact-link-disabled" key={label} aria-disabled="true">
+                <Icon size={16} />
+                <span>{label}</span>
+                <span className="contact-link-action">Not set</span>
               </div>
             ))}
           </div>
-        )}
-        {keyAnalysisStatus === 'analyzing' ? (
-          <div className="analysis-progress">
-            <div className="analysis-progress-row">
-              <span>Listening for key</span>
-              <strong>{Math.max(0, 45 - Math.round(keyProgress * 45 / 100))}s</strong>
+        </section>
+      ) : (
+        <>
+          <section className="panel key-panel">
+            <div className="section-heading">
+              <span>Original Key</span>
+              {keyAnalysisStatus !== 'analyzing' && (
+                <span className="confidence">
+                  {detectedKey
+                    ? `${detectedKey.confidence.level} · ${detectedKey.confidence.score}% · ${keyCheckpoint === 'final' ? 'final' : keyCheckpoint === 'stable' ? 'stable 45s' : 'update 20s'}`
+                    : 'Not analyzed'}
+                </span>
+              )}
             </div>
-            <div className="analysis-progress-track">
-              <span style={{ width: `${Math.min(100, keyProgress)}%` }} />
+            <div className="key-result">
+              <strong>{detectedKey?.root ?? '--'}</strong>
+              <span>{detectedKey?.mode ? `${detectedKey.mode[0].toUpperCase()}${detectedKey.mode.slice(1)} key` : 'Awaiting audio'}</span>
             </div>
-            <button className="cancel-analysis-button" type="button" onClick={() => void cancelKeyAnalysis()}>
-              Stop analysis
-            </button>
-          </div>
-        ) : (
-          <button
-            className="analyze-button"
-            type="button"
-            disabled={captureStatus !== 'capturing'}
-            onClick={() => void analyzeKey()}
-          >
-            Analyze key again
-          </button>
-        )}
-      </section>
+            {detectedKey?.detectedKey && detectedKey.candidates.length > 1 && (
+              <button
+                className="show-candidates-button"
+                type="button"
+                onClick={() => setShowCandidates((visible) => !visible)}
+              >
+                {showCandidates ? 'Show less' : 'Show more'}
+              </button>
+            )}
+            {showCandidates && detectedKey?.detectedKey && detectedKey.candidates.length > 0 && (
+              <div className="candidate-list">
+                {detectedKey.candidates.slice(0, 5).map((candidate) => (
+                  <div className="candidate-row" key={candidate.key}>
+                    <span>{candidate.key}</span>
+                    <span>{Math.round(candidate.profileScore * 100)}%</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {keyAnalysisStatus === 'analyzing' ? (
+              <div className="analysis-progress">
+                <div className="analysis-progress-row">
+                  <span>Listening for key</span>
+                  <strong>{Math.max(0, 45 - Math.round(keyProgress * 45 / 100))}s</strong>
+                </div>
+                <div className="analysis-progress-track">
+                  <span style={{ width: `${Math.min(100, keyProgress)}%` }} />
+                </div>
+                <button className="cancel-analysis-button" type="button" onClick={() => void cancelKeyAnalysis()}>
+                  Stop analysis
+                </button>
+              </div>
+            ) : (
+              <div className="analyze-action">
+                <button
+                  className="analyze-button"
+                  type="button"
+                  disabled={captureStatus !== 'capturing'}
+                  onClick={() => void analyzeKey()}
+                >
+                  Analyze key again
+                </button>
+                <span
+                  className="analysis-warning"
+                  role="note"
+                  tabIndex={0}
+                  aria-label="This feature is in development. Results may be inaccurate depending on the complexity of the music."
+                  data-tooltip="This feature is in development. Results may be inaccurate depending on the complexity of the music."
+                >
+                  <CircleAlert size={15} />
+                </span>
+              </div>
+            )}
+          </section>
 
-      <section className="panel transpose-panel">
-        <div className="section-heading">
-          <span>Transpose</span>
-          <label className="pitch-toggle">
+          <section className="panel transpose-panel">
+            <div className="section-heading transpose-heading">
+              <div className="transpose-actions">
+                <label className="pitch-toggle">
+                  <span className="pitch-toggle-label">Transpose</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Enable transpose"
+                    checked={pitchEnabled}
+                    disabled={captureStatus !== 'capturing'}
+                    onChange={(event) => {
+                      const enabled = event.target.checked
+                      setPitchEnabled(enabled)
+                      void sendPitch(semitones, enabled)
+                    }}
+                  />
+                  <span className="pitch-switch" aria-hidden="true" />
+                </label>
+              </div>
+              <button className="reset-button" type="button" disabled={captureStatus !== 'capturing'} onClick={() => {
+                setSemitones(0)
+                void sendPitch(0, pitchEnabled)
+              }}>
+                <RotateCcw size={13} /> Reset
+              </button>
+            </div>
+
+            <div className="semitone-controls">
+              <button type="button" aria-label="Decrease pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(-1)}>
+                <Minus size={18} />
+              </button>
+              <output>{formatSemitone(semitones)}</output>
+              <button type="button" aria-label="Increase pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(1)}>
+                <Plus size={18} />
+              </button>
+            </div>
+
             <input
-              type="checkbox"
-              checked={pitchEnabled}
+              className="pitch-slider"
+              type="range"
+              min="-12"
+              max="12"
+              value={semitones}
               disabled={captureStatus !== 'capturing'}
               onChange={(event) => {
-                const enabled = event.target.checked
-                setPitchEnabled(enabled)
-                void sendPitch(semitones, enabled)
+                const next = clampSemitone(Number(event.target.value))
+                setSemitones(next)
+                void sendPitch(next, pitchEnabled)
               }}
+              aria-label="Pitch adjustment"
             />
-            <span>{pitchEnabled ? 'On' : 'Off'}</span>
-          </label>
-          <button className="reset-button" type="button" disabled={captureStatus !== 'capturing'} onClick={() => {
-            setSemitones(0)
-            void sendPitch(0, pitchEnabled)
-          }}>
-            <RotateCcw size={13} /> Reset
-          </button>
-        </div>
+            <div className="range-labels"><span>-12</span><span>0</span><span>+12</span></div>
 
-        <div className="semitone-controls">
-          <button type="button" aria-label="Decrease pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(-1)}>
-            <Minus size={18} />
-          </button>
-          <output>{formatSemitone(semitones)}</output>
-          <button type="button" aria-label="Increase pitch" disabled={captureStatus !== 'capturing'} onClick={() => changePitch(1)}>
-            <Plus size={18} />
-          </button>
-        </div>
-
-        <input
-          className="pitch-slider"
-          type="range"
-          min="-12"
-          max="12"
-          value={semitones}
-          disabled={captureStatus !== 'capturing'}
-          onChange={(event) => {
-            const next = clampSemitone(Number(event.target.value))
-            setSemitones(next)
-            void sendPitch(next, pitchEnabled)
-          }}
-          aria-label="Pitch adjustment"
-        />
-        <div className="range-labels"><span>-12</span><span>0</span><span>+12</span></div>
-
-        <div className="key-change">
-          <div><span>From</span><strong>{detectedKey?.detectedKey ?? '--'}</strong></div>
-          <div className="key-arrow">→</div>
-          <div><span>To</span><strong>{detectedKey?.root && detectedKey.mode ? transposeKey(detectedKey.root, detectedKey.mode, semitones) : '--'}</strong></div>
-        </div>
-      </section>
+            <div className="key-change">
+              <div><span>From</span><strong>{detectedKey?.detectedKey ?? '--'}</strong></div>
+              <div className="key-arrow">→</div>
+              <div><span>To</span><strong>{detectedKey?.root && detectedKey.mode ? transposeKey(detectedKey.root, detectedKey.mode, semitones) : '--'}</strong></div>
+            </div>
+          </section>
+        </>
+      )}
 
       <footer>
         <span>{youtubeVideoId ? 'YouTube tab detected' : 'YouTube tab not detected'}</span>
