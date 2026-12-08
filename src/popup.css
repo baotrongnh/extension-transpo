@@ -100,12 +100,24 @@ footer {
      border-radius: 50%;
      background: #7d818d;
 }
+.status-dot.status-capturing { background: #55c596; box-shadow: 0 0 8px rgba(85, 197, 150, 0.45); }
+.status-dot.status-starting { background: #d7ad5c; }
+.status-dot.status-error { background: #e06b70; }
 
-.panel {
-     border: 1px solid #292b32;
-     border-radius: 8px;
-     background: #191b20;
+.capture-button {
+  width: 100%;
+  height: 36px;
+  margin-bottom: 10px;
+  border: 1px solid #8062ff;
+  border-radius: 7px;
+  color: #f7f5ff;
+  background: #6d4aff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
+.capture-button:disabled { opacity: 0.55; cursor: wait; }
 
 .key-panel {
      padding: 12px;
@@ -154,6 +166,20 @@ footer {
 .analyze-button:disabled {
      color: #686d78;
      cursor: not-allowed;
+}
+
+.pitch-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #999daa;
+  font-size: 11px;
+  cursor: pointer;
+}
+.pitch-toggle input {
+  width: 30px;
+  height: 16px;
+  accent-color: #8062ff;
 }
 
 .reset-button {

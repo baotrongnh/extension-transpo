@@ -1,13 +1,106 @@
 import { Minus, Plus, RotateCcw, Settings, SlidersHorizontal } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './popup.css'
 import { clampSemitone, formatSemitone } from './shared/utils/pitch'
+import type { CaptureMessage, CaptureStatus } from './shared/types/messages'
 
 function App() {
   const [semitones, setSemitones] = useState(0)
+  const [captureStatus, setCaptureStatus] = useState<CaptureStatus>('idle')
+  const [captureMessage, setCaptureMessage] = useState('Waiting for YouTube')
+  const [pitchEnabled, setPitchEnabled] = useState(true)
 
   const changePitch = (delta: number) => {
-    setSemitones((current) => clampSemitone(current + delta))
+    setSemitones((current) => {
+      const next = clampSemitone(current + delta)
+      void sendPitch(next, pitchEnabled)
+      return next
+    })
+  }
+
+  const sendPitch = async (nextSemitones: number, enabled: boolean) => {
+    await chrome.storage.local.set({ pitch: { semitones: nextSemitones, enabled } })
+    await chrome.runtime.sendMessage({
+      type: 'PITCH_SET',
+      semitones: nextSemitones,
+      enabled,
+    } satisfies CaptureMessage)
+  }
+
+  useEffect(() => {
+    const handleMessage = (message: CaptureMessage) => {
+      if (message.type !== 'CAPTURE_STATUS') return
+
+      setCaptureStatus(message.status)
+      if (message.status === 'capturing') setCaptureMessage('Capturing YouTube audio')
+      if (message.status === 'starting') setCaptureMessage('Starting audio capture')
+      if (message.status === 'idle') setCaptureMessage('Waiting for YouTube')
+      if (message.status === 'error') setCaptureMessage(message.message || 'Capture unavailable')
+    }
+
+    chrome.runtime.onMessage.addListener(handleMessage)
+    void chrome.storage.local.get(['youtubeTrack', 'pitch']).then((result) => {
+      const track = result.youtubeTrack as { title?: string } | undefined
+      const pitch = result.pitch as { semitones?: number; enabled?: boolean } | undefined
+      if (track?.title) setCaptureMessage(track.title)
+      if (pitch) {
+        const savedSemitones = clampSemitone(pitch.semitones ?? 0)
+        const savedEnabled = pitch.enabled ?? true
+        setSemitones(savedSemitones)
+        setPitchEnabled(savedEnabled)
+        void sendPitch(savedSemitones, savedEnabled)
+      }
+    })
+
+    void chrome.runtime.sendMessage({ type: 'GET_CAPTURE_STATUS' } satisfies CaptureMessage)
+      .then((result: { status?: CaptureStatus; message?: string } | undefined) => {
+        if (!result?.status) return
+        setCaptureStatus(result.status)
+        if (result.status === 'capturing') setCaptureMessage(result.message || 'Capturing YouTube audio')
+        if (result.status === 'starting') setCaptureMessage(result.message || 'Starting audio capture')
+        if (result.status === 'idle') setCaptureMessage('Waiting for YouTube')
+        if (result.status === 'error') setCaptureMessage(result.message || 'Capture unavailable')
+      })
+
+    return () => chrome.runtime.onMessage.removeListener(handleMessage)
+  }, [])
+
+  const startCapture = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    if (!tab?.id || !tab.url?.startsWith('https://www.youtube.com/watch')) {
+      setCaptureStatus('error')
+      setCaptureMessage('Open a YouTube watch page first')
+      return
+    }
+
+    setCaptureStatus('starting')
+    setCaptureMessage('Starting audio capture')
+
+    await new Promise<void>((resolve, reject) => {
+      chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id! }, (streamId) => {
+        const error = chrome.runtime.lastError
+        if (error || !streamId) {
+          reject(new Error(error?.message || 'Unable to obtain a tab audio stream.'))
+          return
+        }
+
+        void chrome.runtime.sendMessage({
+          type: 'CAPTURE_START',
+          tabId: tab.id!,
+          streamId,
+        } satisfies CaptureMessage).then(() => resolve(), reject)
+      })
+    }).catch((error: unknown) => {
+      setCaptureStatus('error')
+      setCaptureMessage(error instanceof Error ? error.message : 'Capture unavailable')
+    })
+  }
+
+  const stopCapture = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    if (tab?.id) {
+      await chrome.runtime.sendMessage({ type: 'CAPTURE_STOP', tabId: tab.id } satisfies CaptureMessage)
+    }
   }
 
   return (
@@ -26,9 +119,18 @@ function App() {
       </header>
 
       <section className="status-row" aria-label="Playback status">
-        <span className="status-dot" />
-        <span>Waiting for YouTube</span>
+        <span className={`status-dot status-${captureStatus}`} />
+        <span title={captureMessage}>{captureMessage}</span>
       </section>
+
+      <button
+        className="capture-button"
+        type="button"
+        onClick={captureStatus === 'capturing' ? () => void stopCapture() : () => void startCapture()}
+        disabled={captureStatus === 'starting'}
+      >
+        {captureStatus === 'capturing' ? 'Stop capture' : 'Enable YouTube audio'}
+      </button>
 
       <section className="panel key-panel">
         <div className="section-heading">
@@ -47,7 +149,22 @@ function App() {
       <section className="panel transpose-panel">
         <div className="section-heading">
           <span>Transpose</span>
-          <button className="reset-button" type="button" onClick={() => setSemitones(0)}>
+          <label className="pitch-toggle">
+            <input
+              type="checkbox"
+              checked={pitchEnabled}
+              onChange={(event) => {
+                const enabled = event.target.checked
+                setPitchEnabled(enabled)
+                void sendPitch(semitones, enabled)
+              }}
+            />
+            <span>{pitchEnabled ? 'On' : 'Off'}</span>
+          </label>
+          <button className="reset-button" type="button" onClick={() => {
+            setSemitones(0)
+            void sendPitch(0, pitchEnabled)
+          }}>
             <RotateCcw size={13} /> Reset
           </button>
         </div>
@@ -68,7 +185,11 @@ function App() {
           min="-12"
           max="12"
           value={semitones}
-          onChange={(event) => setSemitones(Number(event.target.value))}
+          onChange={(event) => {
+            const next = clampSemitone(Number(event.target.value))
+            setSemitones(next)
+            void sendPitch(next, pitchEnabled)
+          }}
           aria-label="Pitch adjustment"
         />
         <div className="range-labels"><span>-12</span><span>0</span><span>+12</span></div>
