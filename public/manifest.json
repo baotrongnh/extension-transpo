@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Transpo",
+  "description": "Transpose YouTube music in real time while preserving playback tempo.",
+  "version": "0.1.0",
+  "action": {
+    "default_title": "Transpo",
+    "default_popup": "index.html"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabCapture"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*"
+  ]
+}
