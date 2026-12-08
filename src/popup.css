@@ -38,29 +38,64 @@ footer {
 }
 
 .brand {
+     min-width: 0;
      gap: 10px;
+}
+
+.brand-copy {
+     min-width: 0;
+}
+
+.brand-name-row {
+     display: flex;
+     align-items: center;
+     gap: 7px;
 }
 
 .brand-mark {
      display: grid;
-     width: 36px;
-     height: 36px;
+     width: 38px;
+     height: 38px;
      place-items: center;
      border-radius: 8px;
      color: #d8ccff;
      background: #6d4aff;
 }
 
+.brand-mark svg {
+     width: 23px;
+     height: 23px;
+     stroke: currentColor;
+     stroke-width: 1.65;
+     stroke-linecap: round;
+     stroke-linejoin: round;
+}
+
 .brand h1 {
      margin: 0;
-     font-size: 18px;
+     font-size: 20px;
      line-height: 1.1;
 }
 
 .brand p {
-     margin: 3px 0 0;
-     color: #8e929d;
-     font-size: 11px;
+     margin: 2px 0 0;
+     color: #aeb1ba;
+     font-size: 9px;
+     font-weight: 600;
+}
+
+.brand-credit {
+     display: inline-flex;
+     align-items: center;
+     height: 16px;
+     padding: 0 5px;
+     border: 1px solid #39324f;
+     border-radius: 4px;
+     color: #b7aaff;
+     background: #1d1a29;
+     font-size: 7px;
+     font-weight: 800;
+     line-height: 1;
 }
 
 .icon-button,
@@ -83,11 +118,11 @@ footer {
 }
 
 .status-row {
-     height: 32px;
+     height: 34px;
      gap: 8px;
      margin-bottom: 10px;
      padding: 0 10px;
-     border: 1px solid #252830;
+     border: 1px solid #30333d;
      border-radius: 7px;
      color: #a9adb7;
      background: #17191e;
@@ -150,8 +185,9 @@ footer {
 }
 
 .confidence {
-     color: #777c87;
-     font-weight: 400;
+     color: #9fa3af;
+     font-size: 10px;
+     font-weight: 600;
 }
 
 .key-result {
@@ -162,13 +198,87 @@ footer {
 }
 
 .key-result strong {
-     font-size: 34px;
+     font-size: 38px;
      line-height: 1;
+     letter-spacing: 0;
 }
 
 .key-result span {
      color: #777c87;
      font-size: 12px;
+}
+
+.candidate-list {
+     display: grid;
+     gap: 4px;
+     margin: -4px 0 10px;
+}
+
+.show-candidates-button {
+     width: 100%;
+     height: 28px;
+     margin: 0 0 8px;
+     border: 0;
+     color: #aeb1ba;
+     background: transparent;
+     font: inherit;
+     font-size: 11px;
+     cursor: pointer;
+}
+
+.show-candidates-button:hover {
+     color: #d8ccff;
+}
+
+.analysis-progress {
+     display: grid;
+     gap: 8px;
+     margin: 4px 0 10px;
+}
+
+.analysis-progress-row {
+     display: flex;
+     justify-content: space-between;
+     color: #aeb1ba;
+     font-size: 11px;
+}
+
+.analysis-progress-row strong {
+     color: #d8ccff;
+     font-size: 12px;
+}
+
+.analysis-progress-track {
+     height: 4px;
+     overflow: hidden;
+     border-radius: 4px;
+     background: #30333b;
+}
+
+.analysis-progress-track span {
+     display: block;
+     height: 100%;
+     border-radius: inherit;
+     background: #8062ff;
+     transition: width 1s linear;
+}
+
+.cancel-analysis-button {
+     height: 30px;
+     border: 1px solid #30333b;
+     border-radius: 6px;
+     color: #d7d8dd;
+     background: #1b1d22;
+     font: inherit;
+     font-size: 11px;
+     cursor: pointer;
+}
+
+.candidate-row {
+     display: flex;
+     justify-content: space-between;
+     color: #aeb1ba;
+     font-size: 10px;
 }
 
 .analyze-button {

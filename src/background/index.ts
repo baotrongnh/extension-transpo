@@ -134,6 +134,9 @@ chrome.runtime.onMessage.addListener((message: CaptureMessage, _sender, sendResp
 
      if (message.type === 'YOUTUBE_TRACK_CHANGE') {
           void chrome.storage.local.set({ youtubeTrack: message })
+          void chrome.runtime.sendMessage({
+               type: 'KEY_ANALYSIS_CANCEL',
+          } satisfies CaptureMessage).catch(() => undefined)
      }
 
      return false
